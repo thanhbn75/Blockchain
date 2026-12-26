@@ -1,0 +1,9 @@
+{
+  "name": "hoso-so",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "test:crypto": "pnpm --filter @hoso/crypto test",
+    "dev:web": "pnpm --filter @hoso/web dev"
+  }
+}
