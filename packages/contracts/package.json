@@ -1,0 +1,25 @@
+{
+  "name": "@hoso/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat build",
+    "export-abi": "hardhat build && node --experimental-strip-types scripts/export-abi.ts",
+    "typecheck": "hardhat build && tsc --noEmit",
+    "test": "hardhat test"
+  },
+  "devDependencies": {
+    "@hoso/shared": "workspace:*",
+    "@nomicfoundation/hardhat-ignition": "^3.1.11",
+    "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
+    "@types/node": "^22.20.8",
+    "forge-std": "github:foundry-rs/forge-std#v1.17.0",
+    "hardhat": "^3.25.0",
+    "typescript": "~6.0.3",
+    "viem": "^2.58.15"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.6.1"
+  }
+}
