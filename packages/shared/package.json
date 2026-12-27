@@ -1,1 +1,1 @@
-{"name":"@hoso/shared","version":"0.1.0","private":true,"type":"module","exports":{"./metadata":"./src/metadata.ts"}}
+{"name":"@hoso/shared","version":"0.1.0","private":true,"type":"module","scripts":{"build":"tsc -p tsconfig.build.json && node scripts/write-commonjs-marker.mjs"},"exports":{"./metadata":{"types":"./src/metadata.ts","import":"./src/metadata.ts","require":"./dist/metadata.js"}}}
