@@ -21,6 +21,13 @@ describe("IRecordRegistry exported ABI", () => {
     const jsonPath = path.resolve(import.meta.dirname, "../../shared/src/recordRegistry.abi.json");
     const jsonAbi = JSON.parse(await readFile(jsonPath, "utf8")) as unknown[];
     assert.deepEqual(jsonAbi, recordRegistryAbi);
+
+    const contractArtifactPath = path.resolve(
+      import.meta.dirname,
+      "../artifacts/contracts/RecordRegistry.sol/RecordRegistry.json",
+    );
+    const contractArtifact = JSON.parse(await readFile(contractArtifactPath, "utf8")) as { abi: unknown[] };
+    assert.deepEqual(contractArtifact.abi, recordRegistryAbi);
   });
 
   it("includes all 7 custom errors and encodes them via viem", () => {
