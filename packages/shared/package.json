@@ -11,6 +11,7 @@
     "./metadata": "./src/metadata.ts",
     "./abi": "./src/abi.ts",
     "./abi.json": "./src/recordRegistry.abi.json",
+    "./deployments.json": "./deployments.json",
     "./types": "./src/types.ts"
   },
   "devDependencies": {

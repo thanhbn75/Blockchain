@@ -58,6 +58,8 @@ export interface ContractDeployment {
   address: AddressHex;
   chainId: number;
   deployBlock: number;
+  network?: string;
+  txHash?: Bytes32Hex;
   deployedAt?: string;
 }
 
