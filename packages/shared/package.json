@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/write-commonjs-marker.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/hd.test.mjs"
   },
   "exports": {
     ".": {
@@ -29,6 +30,11 @@
       "types": "./src/types.ts",
       "import": "./src/types.ts",
       "require": "./dist/types.js"
+    },
+    "./hd": {
+      "types": "./src/hd/index.ts",
+      "import": "./src/hd/index.ts",
+      "require": "./dist/hd/index.js"
     }
   },
   "devDependencies": {
