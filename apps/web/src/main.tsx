@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { WagmiProvider, createConfig, http, useAccount, useConnect, useDisconnect, useSignMessage, useSignTypedData, useSwitchChain, useWalletClient } from "wagmi";
-import { defineChain } from "viem";
+import { WagmiProvider, createConfig, http, useAccount, useConnect, useDisconnect, useSignMessage, useSignTypedData, useSwitchChain, useWalletClient, usePublicClient } from "wagmi";
+import { defineChain, verifyTypedData } from "viem";
 import { injected } from "wagmi/connectors";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, apiBytes, clearSession, setSession, sharingApiCapabilities } from "./api";
@@ -33,6 +33,7 @@ const download = (blob: Blob, name: string) => { const u = URL.createObjectURL(b
 function App() {
   const account = useAccount(); const { connect, connectors } = useConnect(); const { disconnect } = useDisconnect(); const { switchChain } = useSwitchChain();
   const { signMessageAsync } = useSignMessage(); const { signTypedDataAsync } = useSignTypedData(); const { data: wallet } = useWalletClient();
+  const publicClient = usePublicClient({ chainId });
   const [jwt, setJwt] = useState(sessionStorage.getItem("hoso.jwt")); const [identity, setIdentity] = useState<Identity>();
   const [folders, setFolders] = useState<Folder[]>([]); const [items, setItems] = useState<Item[]>([]); const [q, setQ] = useState(""); const [page, setPage] = useState(1); const [total, setTotal] = useState(0);
   const [folderName, setFolderName] = useState(""); const [folderType, setFolderType] = useState<RecordType>("LEGAL"); const [type, setType] = useState<RecordType>("LEGAL"); const [meta, setMeta] = useState<Metadata>({}); const [file, setFile] = useState<File>();
@@ -63,17 +64,52 @@ function App() {
   }
   async function createFolder() { if (!folderName.trim()) return; setBusy(true); try { const folderId=id(); await api("/folders",{method:"POST",body:json({id:folderId,name:folderName,type:folderType})}); await wallet!.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerFolder",args:[folderId]}); setFolderName(""); await refresh(); setNotice("Đã tạo thư mục on-chain và trong API."); } catch(e) { setNotice(String(e)); } finally { setBusy(false); } }
   async function upload(e:React.FormEvent) { e.preventDefault(); if(!file||!identity) return setNotice("Cần đăng nhập và chọn file."); const errors=validateMetadata(type,meta); if(errors.length)return setNotice(errors.join(" · ")); setBusy(true); try {
-    const folderId=id(), docId=id(), fk=await createFileKey(), wrapped=await wrapKeyForRecipient(identity.publicKey,fk);
-    const cipher=await encryptFile(fk,await file.arrayBuffer(),docId), cipherHash=hex(await sha256(cipher));
+    const folderId=id(), docId=id(), fk=await createFileKey(true), wrapped=await wrapKeyForRecipient(identity.publicKey,fk);
+    const cipher=await encryptFile(fk,await file.arrayBuffer(),docId), cipherHash=hex(await sha256(new Uint8Array(cipher)));
     await api("/folders",{method:"POST",body:json({id:folderId,name:meta.title||file.name,type})});
-    const form=new FormData(); form.set("file",new Blob([cipher]),file.name+".hsv"); form.set("docId",docId); form.set("folderId",folderId); form.set("type",type); form.set("metadata",json(meta)); form.set("cipherHash",cipherHash); form.set("wrappedDek",json({iv:hex(wrapped.iv),ciphertext:hex(wrapped.ciphertext),ephemeralPublicKey:hex(wrapped.ephemeralPublicKey)})); form.set("keyEpoch","1");
+    const form=new FormData(); form.set("file",new Blob([new Uint8Array(cipher)]),file.name+".hsv"); form.set("docId",docId); form.set("folderId",folderId); form.set("type",type); form.set("metadata",json(meta)); form.set("cipherHash",cipherHash); form.set("wrappedDek",json({iv:hex(wrapped.iv),ciphertext:hex(wrapped.ciphertext),ephemeralPublicKey:hex(wrapped.ephemeralPublicKey)})); form.set("keyEpoch","1");
     await api("/documents",{method:"POST",body:form}); setPendingTx({folderId,docId,hash:cipherHash}); setNotice("Ciphertext đã upload. Giao dịch registry đang chờ; nếu từ chối có thể thử lại bên dưới mà không upload lại."); await refresh();
     try { await wallet!.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerFolder",args:[folderId]}); await wallet!.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerDocument",args:[docId,folderId,cipherHash]}); setPendingTx(undefined); setNotice("Hồ sơ đã đăng ký on-chain."); }
     catch(err) { setNotice(isRejected(err)?"Đã upload ciphertext. Bạn từ chối ký; bấm Thử lại giao dịch, file không upload lại.":String(err)); }
   } catch(err){setNotice(String(err));} finally{setBusy(false);} }
-  async function retryTx(){if(!pendingTx||!wallet)return; try{await wallet.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerFolder",args:[pendingTx.folderId]});await wallet.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerDocument",args:[pendingTx.docId,pendingTx.folderId,pendingTx.hash]});setPendingTx(undefined);setNotice("Giao dịch đã gửi.");}catch(e){setNotice(String(e));}}
-  async function openRecord(row:Item){try{const v=row.versions[0]?.versionNo||1;if(row.versions[0]?.status!=="CONFIRMED"){setNotice("Đang chờ xác nhận on-chain. Làm mới danh sách để thử lại sau khi indexer đồng bộ.");return;}const chainVersion=await wallet!.readContract({address:contractAddress,abi:recordRegistryAbi,functionName:"getVersion",args:[row.id as `0x${string}`,v]}) as any;let file;try{file=await apiBytes(`/documents/${row.id}/versions/${v}/content`);}catch(err){if(/Confirmed version not found|400/i.test(String(err))){setNotice("Đang chờ xác nhận on-chain hoặc indexer chưa đồng bộ. Bấm Làm mới rồi thử lại.");return;}throw err;}const actual=hex(await sha256(file.bytes));if(actual.toLowerCase()!==String(chainVersion[0]).toLowerCase())throw Error("cipherHash lệch contract: file bị thay đổi, đã chặn giải mã.");const keys=await api<any[]>(`/documents/${row.id}/keys`);const k=keys[0]?.payload as Wrapped;if(!k)throw Error("API không trả khóa bọc.");const dek=await unwrapKeyForRecipient(identity!.privateKey,identity!.publicKey,{iv:unhex(k.iv),ciphertext:unhex(k.ciphertext),ephemeralPublicKey:unhex(k.ephemeralPublicKey)});const plain=await decryptFile(dek,file.bytes,row.id);download(new Blob([plain]),String((row.metadata as any).fileName||row.metadata.title||"record"));}catch(e){setNotice(String(e));}}
-  async function share(){try{if(targetType==="FOLDER")throw Error("Không thể share an toàn: backend chưa có route đọc FK thư mục. api.ts ghi rõ folderKeyRead=false; cần backend hỗ trợ trước khi grant.");const pk=await api<any>(`/users/${recipient}/key`);const valid=await (await import("viem" )).verifyTypedData({address:recipient as `0x${string}`,domain:{name:"HoSo Encryption Key",version:"1",chainId},types:{EncryptionPublicKey:[{name:"publicKey",type:"bytes32"}]},primaryType:"EncryptionPublicKey",message:{publicKey:pk.publicKey}});if(!valid)throw Error("Chữ ký public key không hợp lệ.");const pub=await crypto.subtle.importKey("raw",unhex(pk.publicKey),{name:"X25519"},false,[]);const keys=await api<any[]>(`/documents/${target}/keys`);const own=keys[0]?.payload as Wrapped;if(!own)throw Error("Không tìm thấy khóa bọc hồ sơ.");const dek=await unwrapKeyForRecipient(identity!.privateKey,identity!.publicKey,{iv:unhex(own.iv),ciphertext:unhex(own.ciphertext),ephemeralPublicKey:unhex(own.ephemeralPublicKey)});const wrapped=await wrapKeyForRecipient(pub,dek);await api("/shares",{method:"POST",body:json({targetType:"DOCUMENT",targetId:target,recipient,keyEpoch:1,payload:{iv:hex(wrapped.iv),ciphertext:hex(wrapped.ciphertext),ephemeralPublicKey:hex(wrapped.ephemeralPublicKey)}})});const expiresAt=expiry?BigInt(Math.floor(new Date(expiry).getTime()/1000)):0n;await wallet!.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"grantAccess",args:[target as `0x${string}`,recipient as `0x${string}`,role,expiresAt]});setNotice("Đã lưu khóa bọc và gửi grant transaction.");}catch(e){setNotice(String(e));}}
+  async function retryTx(){if(!pendingTx||!wallet)return; try{await wallet.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerFolder",args:[pendingTx.folderId as `0x${string}`]});await wallet.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:"registerDocument",args:[pendingTx.docId as `0x${string}`,pendingTx.folderId as `0x${string}`,pendingTx.hash as `0x${string}`]});setPendingTx(undefined);setNotice("Giao dịch đã gửi.");}catch(e){setNotice(String(e));}}
+  async function openRecord(row:Item){try{const v=row.versions[0]?.versionNo||1;if(row.versions[0]?.status!=="CONFIRMED"){setNotice("Đang chờ xác nhận on-chain. Làm mới danh sách để thử lại sau khi indexer đồng bộ.");return;}const chainVersion=await publicClient!.readContract({address:contractAddress,abi:recordRegistryAbi,functionName:"getVersion",args:[row.id as `0x${string}`,v]}) as any;let file;try{file=await apiBytes(`/documents/${row.id}/versions/${v}/content`);}catch(err){if(/Confirmed version not found|400/i.test(String(err))){setNotice("Đang chờ xác nhận on-chain hoặc indexer chưa đồng bộ. Bấm Làm mới rồi thử lại.");return;}throw err;}const actual=hex(await sha256(new Uint8Array(file.bytes)));if(actual.toLowerCase()!==String(chainVersion[0]).toLowerCase())throw Error("cipherHash lệch contract: file bị thay đổi, đã chặn giải mã.");const keys=await api<any[]>(`/documents/${row.id}/keys`);const k=keys[0]?.payload as Wrapped;if(!k)throw Error("API không trả khóa bọc.");const dek=await unwrapKeyForRecipient(identity!.privateKey,identity!.publicKey,{iv:unhex(k.iv),ciphertext:unhex(k.ciphertext),ephemeralPublicKey:unhex(k.ephemeralPublicKey)});const plain=await decryptFile(dek,new Uint8Array(file.bytes),row.id);download(new Blob([new Uint8Array(plain)]),String((row.metadata as any).fileName||row.metadata.title||"record"));}catch(e){setNotice(String(e));}}
+  async function share() {
+    try {
+      if (targetType === "FOLDER") {
+        throw Error("Không thể share an toàn: backend chưa có route đọc FK thư mục. api.ts ghi rõ folderKeyRead=false; cần backend hỗ trợ trước khi grant.");
+      }
+      const pk = await api<{ publicKey: string; signature: string }>(`/users/${recipient}/key`);
+      const valid = await verifyTypedData({
+        address: recipient as `0x${string}`,
+        domain: { name: "HoSo Encryption Key", version: "1", chainId },
+        types: { EncryptionPublicKey: [{ name: "publicKey", type: "bytes32" }] },
+        primaryType: "EncryptionPublicKey",
+        message: { publicKey: pk.publicKey as `0x${string}` },
+        signature: pk.signature as `0x${string}`,
+      });
+      if (!valid) throw Error("Chữ ký public key không hợp lệ.");
+      const pub = await crypto.subtle.importKey("raw", unhex(pk.publicKey), { name: "X25519" }, true, []);
+      const keys = await api<any[]>(`/documents/${target}/keys`);
+      const own = keys[0]?.payload as Wrapped | undefined;
+      if (!own) throw Error("Không tìm thấy khóa bọc hồ sơ.");
+      const dek = await unwrapKeyForRecipient(identity!.privateKey, identity!.publicKey, {
+        iv: unhex(own.iv), ciphertext: unhex(own.ciphertext), ephemeralPublicKey: unhex(own.ephemeralPublicKey),
+      });
+      const wrapped = await wrapKeyForRecipient(pub, dek);
+      await api("/shares", {
+        method: "POST",
+        body: json({ targetType: "DOCUMENT", targetId: target, recipient, keyEpoch: 1,
+          payload: { iv: hex(wrapped.iv), ciphertext: hex(wrapped.ciphertext), ephemeralPublicKey: hex(wrapped.ephemeralPublicKey) } }),
+      });
+      const expiresAt = expiry ? BigInt(Math.floor(new Date(expiry).getTime() / 1000)) : 0n;
+      await wallet!.writeContract({ address: contractAddress, abi: recordRegistryAbi, functionName: "grantAccess",
+        args: [target as `0x${string}`, recipient as `0x${string}`, role, expiresAt] });
+      setNotice("Đã lưu khóa bọc và gửi grant transaction.");
+    } catch (e) {
+      setNotice(String(e));
+    }
+  }
   async function revoke(){try{await wallet!.writeContract({address:contractAddress,abi:recordRegistryAbi,functionName:targetType==="DOCUMENT"?"revokeAccess":"revokeFolderAccess",args:[target as `0x${string}`,recipient as `0x${string}`] as any});setNotice(`Đã gửi thu hồi. Dữ liệu đã tải xuống không thể thu hồi; thu hồi file không xóa quyền thư mục. Rotation bị chặn an toàn: backend không có danh sách người còn quyền (${sharingApiCapabilities.listActiveGrantees}); cần route đó trước khi tạo epoch mới và chia lại khóa.`);}catch(e){setNotice(String(e));}}
   async function verify(){if(!verifyFile)return;setVerifyLink("");try{const hash=hex(await sha256(await verifyFile.arrayBuffer()));const result=await api<any>(`/verify/${hash}`);if(!result.anchored){setVerifyResult("Chưa được neo Bitcoin.");return;}let h=await sha256(new Uint8Array([0,...unhex(hash)]));for(const p of result.proof){const sibling=unhex(p.hash);h=await sha256(new Uint8Array([1,...(p.side==="left"?[...sibling,...h]:[...h,...sibling])]));}const root=hex(h).slice(2).toLowerCase();const ok=root===String(result.merkleRoot).replace(/^0x/,"").toLowerCase();let chainCheck="API Merkle root mismatch";let blockTime="chưa xác nhận";if(result.txid){setVerifyLink(`https://mempool.space/signet/tx/${result.txid}`);try{const tx=await fetch(`https://mempool.space/signet/api/tx/${result.txid}`).then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}`);return r.json();});const expected=`48535631${root}`.toLowerCase();const op=tx.vout?.find((o:any)=>String(o.scriptpubkey_asm||"").startsWith("OP_RETURN"));const asmHex=String(op?.scriptpubkey_asm||"").split(/\s+/).slice(1).join("").toLowerCase();const scriptHex=String(op?.scriptpubkey||"").toLowerCase();chainCheck=(asmHex===expected||scriptHex===`6a24${expected}`)?"Signet OP_RETURN khớp":"Signet OP_RETURN không khớp";blockTime=tx.status?.block_time?new Date(tx.status.block_time*1000).toISOString():"chưa xác nhận";}catch{chainCheck="Không truy cập được Mempool Signet (CORS/offline); dùng link explorer bên dưới.";}}setVerifyResult(`${ok?"Merkle proof hợp lệ":"Merkle proof sai"} · ${chainCheck} · block time ${blockTime} · tx ${result.txid||"—"}`);}catch(e){setVerifyResult(String(e));}}
   async function backup(){if(!account.address)return;try{download(await exportBackupFile(account.address),"hoso-x25519-backup.json");}catch(e){setNotice(String(e));}}
