@@ -1,0 +1,22 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: hoso-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-dev_only_root_password}
+      MYSQL_DATABASE: hoso
+      MYSQL_USER: hoso
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hoso_dev_only}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - hoso_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --host=127.0.0.1 --user=root --password=\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  hoso_mysql_data:

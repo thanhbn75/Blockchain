@@ -13,7 +13,7 @@
 ```bash
 pnpm add -g @nestjs/cli
 nest new apps/api --package-manager pnpm
-docker run -d --name hs-mysql -e MYSQL_ROOT_PASSWORD=dev_only -e MYSQL_DATABASE=hoso -p 3306:3306 mysql:8.4
+docker compose up -d mysql  # MySQL 8.4, host port 3307
 ```
 `.env` (kèm `.env.example` không chứa bí mật): `DATABASE_URL`, `JWT_SECRET`, `RPC_URL`, `CHAIN_ID`, `CONTRACT_ADDRESS`, `FILE_DIR`, `BTC_WIF` (khóa ví Signet), `BTC_API_URL`.
 

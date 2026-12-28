@@ -1,0 +1,150 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum RecordType {
+  MEDICAL
+  ACADEMIC
+  LEGAL
+  FINANCE
+}
+
+enum VersionStatus {
+  PENDING
+  CONFIRMED
+}
+
+enum TargetType {
+  FOLDER
+  DOCUMENT
+}
+
+enum AnchorStatus {
+  PENDING
+  SENT
+  CONFIRMED
+}
+
+model User {
+  address       String     @id @db.Char(42)
+  encPublicKey  String?    @map("enc_public_key") @db.VarChar(64)
+  keySignature  String?    @map("key_signature") @db.VarChar(200)
+  createdAt     DateTime   @default(now()) @map("created_at")
+  folders       Folder[]
+  documents     Document[]
+  versions      Version[]  @relation("VersionAuthor")
+  @@map("users")
+}
+
+model Folder {
+  id        String     @id @db.Char(66)
+  owner     String     @db.Char(42)
+  name      String     @db.VarChar(150)
+  type      RecordType
+  createdAt DateTime   @default(now()) @map("created_at")
+  ownerUser User       @relation(fields: [owner], references: [address])
+  documents Document[]
+  @@index([owner])
+  @@map("folders")
+}
+
+model Document {
+  id        String    @id @db.Char(66)
+  folderId  String    @map("folder_id") @db.Char(66)
+  owner     String    @db.Char(42)
+  metadata  Json
+  createdAt DateTime  @default(now()) @map("created_at")
+  folder    Folder    @relation(fields: [folderId], references: [id])
+  ownerUser User      @relation(fields: [owner], references: [address])
+  versions  Version[]
+  @@index([folderId])
+  @@index([owner])
+  @@map("documents")
+}
+
+model Version {
+  id          BigInt        @id @default(autoincrement())
+  documentId  String        @map("document_id") @db.Char(66)
+  versionNo   Int?          @map("version_no")
+  cipherHash  String        @map("cipher_hash") @db.Char(66)
+  storagePath String        @map("storage_path") @db.VarChar(255)
+  wrappedDek  Json          @map("wrapped_dek")
+  keyEpoch    Int           @default(1) @map("key_epoch")
+  author      String        @db.Char(42)
+  status      VersionStatus @default(PENDING)
+  important   Boolean       @default(false)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  document    Document      @relation(fields: [documentId], references: [id])
+  authorUser  User          @relation("VersionAuthor", fields: [author], references: [address])
+  anchorItems AnchorItem[]
+  @@unique([documentId, versionNo])
+  @@unique([documentId, cipherHash])
+  @@index([status])
+  @@map("versions")
+}
+
+model WrappedKey {
+  id         BigInt     @id @default(autoincrement())
+  targetType TargetType @map("target_type")
+  targetId   String     @map("target_id") @db.Char(66)
+  recipient  String     @db.VarChar(66)
+  keyEpoch   Int        @map("key_epoch")
+  payload    Json
+  @@unique([targetType, targetId, recipient, keyEpoch])
+  @@index([recipient])
+  @@map("wrapped_keys")
+}
+
+model Permission {
+  targetType TargetType @map("target_type")
+  targetId   String     @map("target_id") @db.Char(66)
+  grantee    String     @db.Char(42)
+  role       Int        @db.UnsignedTinyInt
+  expiresAt  BigInt     @map("expires_at")
+  txHash     String     @map("tx_hash") @db.Char(66)
+  @@id([targetType, targetId, grantee])
+  @@map("permissions")
+}
+
+model AnchorBatch {
+  id          BigInt        @id @default(autoincrement())
+  merkleRoot  String        @map("merkle_root") @db.Char(64)
+  txid        String?       @db.Char(64)
+  blockHeight Int?          @map("block_height")
+  blockTime   BigInt?       @map("block_time")
+  status      AnchorStatus  @default(PENDING)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  items       AnchorItem[]
+  @@map("anchor_batches")
+}
+
+model AnchorItem {
+  batchId   BigInt      @map("batch_id")
+  versionId BigInt      @map("version_id")
+  proof     Json
+  batch     AnchorBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  version   Version     @relation(fields: [versionId], references: [id])
+  @@id([batchId, versionId])
+  @@map("anchor_items")
+}
+
+model SyncState {
+  id        Int    @id @db.UnsignedTinyInt
+  lastBlock BigInt @map("last_block")
+  @@map("sync_state")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  actor     String?  @db.Char(42)
+  action    String   @db.VarChar(50)
+  targetId  String?  @map("target_id") @db.Char(66)
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([actor, createdAt])
+  @@map("audit_logs")
+}

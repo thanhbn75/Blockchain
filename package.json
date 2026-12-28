@@ -3,7 +3,10 @@
   "private": true,
   "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "test:crypto": "pnpm --filter @hoso/crypto test",
-    "dev:web": "pnpm --filter @hoso/web dev"
+    "test:crypto": "corepack pnpm --filter @hoso/crypto test",
+    "dev:web": "corepack pnpm --filter @hoso/web dev",
+    "dev:api": "corepack pnpm --filter @hoso/shared build && corepack pnpm --filter @hoso/api start:dev",
+    "build:api": "corepack pnpm --filter @hoso/shared build && corepack pnpm --filter @hoso/api build",
+    "test:api": "corepack pnpm --filter @hoso/shared build && corepack pnpm --filter @hoso/api test:e2e"
   }
 }
