@@ -32,7 +32,7 @@ enum AnchorStatus {
 
 model User {
   address       String     @id @db.Char(42)
-  encPublicKey  String?    @map("enc_public_key") @db.VarChar(64)
+  encPublicKey  String?    @map("enc_public_key") @db.VarChar(128)
   keySignature  String?    @map("key_signature") @db.VarChar(200)
   createdAt     DateTime   @default(now()) @map("created_at")
   folders       Folder[]

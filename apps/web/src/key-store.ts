@@ -14,7 +14,9 @@ export async function saveIdentity(address:string,pair:CryptoKeyPair,password:st
   const privateDer=await crypto.subtle.exportKey("pkcs8",pair.privateKey);
   const privateKey=await crypto.subtle.importKey("pkcs8",privateDer,{name:"X25519"},false,["deriveBits"]);
   const publicRaw=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
-  const publicKey=await crypto.subtle.importKey("raw",publicRaw,{name:"X25519"},false,[]);
+  // wrapKeyForRecipient exports the public key to derive the HKDF salt.
+  // Keep only the user private key non-extractable in IndexedDB.
+  const publicKey=await crypto.subtle.importKey("raw",publicRaw,{name:"X25519"},true,[]);
   const identity={privateKey,publicKey,publicRaw};
   const backup=await encryptPrivateKeyBackup(pair.privateKey,password);
   await store(address,identity,backup);
@@ -22,7 +24,11 @@ export async function saveIdentity(address:string,pair:CryptoKeyPair,password:st
 }
 export async function loadIdentity(address:string):Promise<Identity|undefined>{
   const db=await dbOpen();const value=await new Promise<any>((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(address.toLowerCase());r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});db.close();
-  if(!value)return;const publicRaw=value.publicRaw?new Uint8Array(value.publicRaw):new Uint8Array(await crypto.subtle.exportKey("raw",value.publicKey));return {privateKey:value.privateKey,publicKey:value.publicKey,publicRaw};
+  if(!value)return;
+  if (!value.publicRaw) throw new Error("IndexedDB key record is missing the stored raw public key; restore the account backup.");
+  const publicRaw=new Uint8Array(value.publicRaw);
+  const publicKey=await crypto.subtle.importKey("raw",publicRaw,{name:"X25519"},true,[]);
+  return {privateKey:value.privateKey,publicKey,publicRaw};
 }
 export async function exportBackupFile(address:string):Promise<Blob>{
   const db=await dbOpen();const value=await new Promise<any>((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(address.toLowerCase());r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});db.close();
@@ -32,7 +38,7 @@ export async function exportBackupFile(address:string):Promise<Blob>{
 export async function restoreBackupFile(address:string,file:File,password:string):Promise<Identity>{
   const data=JSON.parse(await file.text());if(data.format!=="HSV-X25519-BACKUP-1"||!/^0x[\da-fA-F]{64}$/.test(data.publicKey))throw new Error("File backup không hợp lệ.");
   const privateKey=await restorePrivateKeyBackup(fromB64(data.encryptedPrivateKey),password);
-  const publicRaw=Uint8Array.from(data.publicKey.slice(2).match(/../g)!,x=>parseInt(x,16));
-  const publicKey=await crypto.subtle.importKey("raw",publicRaw,{name:"X25519"},false,[]);
+  const publicRaw=Uint8Array.from(data.publicKey.slice(2).match(/../g)!, (x: string) => parseInt(x,16));
+  const publicKey=await crypto.subtle.importKey("raw",publicRaw,{name:"X25519"},true,[]);
   const identity={privateKey,publicKey,publicRaw};await store(address,identity,fromB64(data.encryptedPrivateKey));return identity;
 }

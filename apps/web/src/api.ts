@@ -15,7 +15,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 export async function apiBytes(path: string): Promise<{ bytes: Uint8Array; hash: string | null }> {
-  const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  const token = authToken;
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
   const response = await fetch(`${base}${path}`, { headers });
   if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
   return { bytes: new Uint8Array(await response.arrayBuffer()), hash: response.headers.get("X-Cipher-Hash") };
