@@ -1,41 +1,68 @@
-# Các phần còn thiếu và bàn giao
+# Đối chiếu README và phần việc còn thiếu
 
-## 1. Tiến độ theo README-THANH
+Tài liệu này đối chiếu `docs/README.md`, `docs/README-DUNG.md`, `docs/README-MINH.md`, `docs/README-THANH.md` với trạng thái repo hiện tại trên nhánh `dev`.
 
-| Bước | Yêu cầu chính | Trạng thái | Bằng chứng trong repo | Phần còn thiếu hoặc giới hạn |
-|---|---|---|---|---|
-| 1 | Interface và ABI | Đã xong | `contracts/IRecordRegistry.sol`, `shared/src/abi.ts`, `recordRegistry.abi.json` | Không thấy thiếu trong các tệp đã kiểm tra |
-| 2 | Cài đặt registry | Đã xong | `contracts/RecordRegistry.sol` | Không chạy lại test hợp đồng trong lượt này |
-| 3 | Test và coverage | Một phần | `test/RecordRegistry.test.ts`, `IRecordRegistry.abi.test.ts`; có `coverage/lcov.info` và `coverage/html/index.html` trên máy | Coverage chưa nằm trong danh sách tệp Git theo dõi |
-| 4 | Deploy và verify | Một phần | `ignition/modules/RecordRegistry.ts`, `scripts/deploy.ts`, `packages/contracts/README.md`, `step4.md`, `packages/shared/deployments.json` | Có bản ghi localhost 31337 và hướng dẫn local/Sepolia/Etherscan; chưa thấy bản ghi deploy Sepolia hoặc bằng chứng verify |
-| 5 | Báo cáo gas | Đã xong | `docs/gas-report.md`, `packages/contracts/test/gasReport.ts` | `getRole`/`hasAccess` đo bằng owner, `grant*` ghi mới với `expiresAt = 0`, chưa tính deploy; tệp báo cáo và tệp đo đang untracked |
-| 6 | Module HD minh họa | Một phần | `packages/shared/src/hd/index.ts`, export `./hd`, `test/hd.test.mjs` | Mới có kiểu, hằng số và test cấu hình |
+## Trạng thái hiện tại
 
-Các đường dẫn `contracts/`, `test/`, `coverage/` ở ba dòng đầu thuộc `packages/contracts/`; `shared/src/` thuộc `packages/shared/src/` theo tên tệp tương ứng.
+| Khu vực | Đã có trong repo | Còn thiếu hoặc cần xác nhận |
+|---|---|---|
+| `packages/crypto` | AES-256-GCM, HSV1, AAD=`docId`, SHA-256, AES wrap/unwrap, X25519 + HKDF + AES-GCM, backup PBKDF2/AES-GCM, test crypto | Chạy lại test trên trình duyệt đích và giữ script build nhất quán với workspace |
+| Khóa người dùng | IndexedDB, private X25519 không exportable, public key EIP-712, backup/restore | Kiểm thử xóa dữ liệu trình duyệt rồi khôi phục trên môi trường thật |
+| SIWE/wagmi | MetaMask, chain từ env, nonce/verify JWT, xử lý chain sai và đăng xuất | API phải chạy cùng chain/RPC với frontend |
+| API Minh | Auth, users key, folders, documents, versions, content, keys, shares, verify, indexer, Bitcoin anchor | Chạy e2e với MySQL và contract local; xác nhận CORS/domain/chain config |
+| Contract Thành | `RecordRegistry`, ABI chung, test, Ignition/deploy script, deployment local 31337 | Xác nhận địa chỉ sau mỗi lần deploy lại; Sepolia chưa deploy/verify |
+| Tủ hồ sơ | Tạo folder, metadata 4 loại, upload ciphertext, hash, register transaction, tìm kiếm/phân trang, retry transaction | Kiểm thử end-to-end trạng thái PENDING → CONFIRMED |
+| Tải/giải mã | `getVersion`, so hash ciphertext, lấy khóa bọc, unwrap và decrypt | Cần indexer xác nhận version trước khi API trả content |
+| Chia sẻ file | Kiểm tra chữ ký public key, bọc DK, `POST /shares`, `grantAccess`, revoke file | Chạy E2E để xác nhận người nhận mở được nhiều version |
+| Chia sẻ thư mục | API có route lưu/lấy FK, frontend wrap FK và gọi `grantFolderAccess`/`revokeFolderAccess` | Chạy E2E nhiều người dùng; backend kiểm tra quyền folder qua hồ sơ trong folder |
+| Xoay epoch | API trả grantee còn hiệu lực; frontend tạo DK/DEK mới, mã hóa thành version mới, bọc cho người còn quyền | Chạy E2E sau khi indexer xử lý event và kiểm tra trường hợp từ chối giao dịch |
+| Xác minh Bitcoin | API proof, frontend tính Merkle proof, gọi Mempool Signet, hiển thị tx/block time | Cần tx Signet thật và kiểm tra CORS/offline khi demo |
+| Ví HD | `packages/shared/src/hd` sinh mnemonic demo, dẫn xuất Ethereum/Signet, ký/xác minh OwnershipClaim; tab web đã nối module | Chỉ dùng seed demo; kiểm tra thao tác trực tiếp trên trình duyệt |
 
-## 2. Phần còn thiếu của Bước 6
+## Kiểm tra runtime còn lại
 
-Theo `docs/reason.md`, chưa có phần sinh/kiểm tra mnemonic BIP-39 và chuyển seed, dẫn xuất Ethereum và Bitcoin Signet, ký và xác minh EIP-712. Kiểu/schema, kiểm thử và tài liệu mới hoàn thành phần dữ liệu thuần. Giới hạn hỗ trợ của công cụ ở lượt trước là lý do các hàm thực thi chưa được triển khai, chưa ghi nhận lỗi cấu hình gây ra việc này.
+1. Chạy API với cùng chain local:
 
-Chưa có test vector công khai cho BIP-39/BIP-84/Ethereum, kiểm thử địa chỉ xác định, ký/xác minh, thay một byte dữ liệu hoặc chữ ký, đổi domain, checksum sai, passphrase khác, index và bytes32 không hợp lệ. Test cấu hình không kiểm tra các trường hợp này.
+```env
+CHAIN_ID=31337
+RPC_URL=http://127.0.0.1:8545
+CONTRACT_ADDRESS=0x5FbDB2315678afecb367f032d93F642f64180aa3
+CONTRACT_DEPLOY_BLOCK=1
+CONFIRMATIONS=0
+```
 
-## 3. Bàn giao và tích hợp
+1. Chạy migration Prisma, MySQL và mở Swagger.
+2. Xác nhận local deploy đang dùng địa chỉ/block trong `packages/shared/deployments.json`.
+3. Chạy kịch bản end-to-end trên chain 31337:
 
-- Giai đoạn 1, ABI có tại `packages/shared/src/abi.ts` và `recordRegistry.abi.json`.
-- Giai đoạn 2, địa chỉ local có trong `deployments.json`, hướng dẫn và script deploy có trong `packages/contracts/`.
-- Giai đoạn 4, Dũng có thể import types/hằng số từ `@hoso/shared/hd`; các hàm ví còn thiếu.
-- `packages/shared/src/metadata.ts` có danh sách trường cho MEDICAL, ACADEMIC, LEGAL, FINANCE và hàm kiểm tra trường bắt buộc; chưa thấy kiểm tra định dạng ngày/số trong hàm này.
-- Nhóm chưa chốt `domain.name`/`domain.version` cho OwnershipClaim; chưa thấy đặc tả EIP-712 thứ hai cho chữ ký public key X25519 của `PUT /users/me/key` trong tài liệu đã đối chiếu.
-- Cần thống nhất độ dài `enc_public_key` (`VARCHAR(64)` và tiền tố `0x`), encoding JSON của `wrapped_dek`/`wrapped_keys.payload`, chữ thường khi lưu địa chỉ ví, cấu trúc JSON Merkle `proof` và cách biểu diễn `cipherHash` đầu vào hàm băm.
+```text
+A đăng nhập → tạo folder → upload → registerDocument
+→ chờ CONFIRMED → tải và giải mã
+→ cấp B quyền VIEW có hạn → B giải mã
+→ A revoke → B bị từ chối
+→ sửa một byte ciphertext → hash mismatch
+→ verify Merkle proof và OP_RETURN
+```
 
-## 4. Việc tiếp theo
+4. Kiểm tra trang Ví HD trên trình duyệt; chỉ dùng seed demo.
+5. Kiểm tra OP_RETURN Signet với tx thật sau khi có ví thử nghiệm đã nạp UTXO.
+6. Không commit `.env`, private key, seed phrase hoặc `apps/api/data/`.
 
-**Thành**
+## Cấu hình cần thống nhất
 
-- Hoàn thiện các hàm và test Bước 6 còn thiếu trên máy theo quy trình của nhóm.
-- Deploy/verify công khai nếu nhóm yêu cầu và cho phép; hiện chỉ có bằng chứng local.
+`apps/web/.env.example` và `apps/api/.env.example` dùng local 31337, địa chỉ và block deploy trong `packages/shared/deployments.json`. Xem `docs/local-development.md` để chạy local và áp migration mở rộng `enc_public_key` lên `VARCHAR(128)`.
 
-**PR với Minh và Dũng**
+## Tiêu chí nghiệm thu cuối
 
-- Chốt domain, đặc tả chữ ký public key và các định dạng dữ liệu nêu trên.
-- Rà bàn giao ABI, địa chỉ local, metadata và module demo trước khi tích hợp.
+- Network tab không có plaintext file.
+- File sửa một byte bị phát hiện trước khi giải mã.
+- Người không có quyền hoặc đã bị revoke nhận lỗi từ backend/contract.
+- Version chỉ tải được sau khi indexer xác nhận.
+- Backup khôi phục được khóa sau khi xóa IndexedDB.
+- `cipherHash` trên contract khớp SHA-256 ciphertext.
+- Merkle proof tính lại đúng root và OP_RETURN Signet khớp.
+- Pull Request `dev → main` được review trước khi merge.
+
+## Ghi chú repo hiện tại
+
+Thư mục `apps/api/data/` có thể xuất hiện sau khi chạy API local. Đây là dữ liệu runtime, không phải source code và không đưa lên GitHub.

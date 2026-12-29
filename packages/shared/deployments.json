@@ -5,7 +5,7 @@
     "chainId": 31337,
     "deployBlock": 1,
     "network": "localhost",
-    "txHash": "0xf32299ed79e69878ac9ac136cd07ca529d55f9350f8850debacc61c9b23724a8",
-    "deployedAt": "2026-12-27T14:04:27.265Z"
+    "txHash": "0x4c7371fa2a84895e4a08d185f968c3dd25511484b83351fdecff615054c49bf0",
+    "deployedAt": "2026-12-29T08:33:46.829Z"
   }
 }

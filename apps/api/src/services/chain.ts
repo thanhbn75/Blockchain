@@ -29,10 +29,19 @@ export class ChainService {
   async requireAccess(docId: string, account: string, required: 1 | 2 = 1) {
     if (!this.client || !this.address) throw new ServiceUnavailableException('On-chain access service is not configured');
     try {
-      const allowed = await this.client.readContract({ address: this.address, abi: REGISTRY_ABI, functionName: 'hasAccess', args: [docId as Hex, account as Address, required] });
+      const allowed = await this.hasAccess(docId, account, required);
       if (!allowed) throw new ForbiddenException('On-chain access denied');
     } catch (error) {
       if (error instanceof ForbiddenException) throw error;
+      throw new ServiceUnavailableException('Could not verify on-chain access');
+    }
+  }
+
+  async hasAccess(docId: string, account: string, required: 1 | 2 = 1): Promise<boolean> {
+    if (!this.client || !this.address) throw new ServiceUnavailableException('On-chain access service is not configured');
+    try {
+      return await this.client.readContract({ address: this.address, abi: REGISTRY_ABI, functionName: 'hasAccess', args: [docId as Hex, account as Address, required] });
+    } catch {
       throw new ServiceUnavailableException('Could not verify on-chain access');
     }
   }

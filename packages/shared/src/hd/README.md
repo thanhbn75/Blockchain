@@ -1,16 +1,22 @@
-# Dữ liệu minh họa HD
+# Demo ví HD
 
-`packages/shared/hd` trong tài liệu tương ứng với `packages/shared/src/hd/` trong mã nguồn. Import qua subpath `@hoso/shared/hd`.
+Module dùng `viem/accounts` (BIP-39/BIP-32/Ethereum) và `bitcoinjs-lib` cùng `tiny-secp256k1` để tạo địa chỉ native SegWit cho Bitcoin Signet. Signet dùng tham số địa chỉ testnet; đường dẫn là:
+
+- Ethereum: `m/44'/60'/0'/0/i`
+- Bitcoin Signet: `m/84'/1'/0'/0/i`
+
+`generateDemoMnemonic()` chỉ sinh seed demo. Các hàm không ghi seed ra storage hay log. `signOwnershipClaim()` và `verifyOwnershipClaim()` dùng EIP-712 với domain `{ name, version, chainId, verifyingContract }`; domain mặc định hiện là `RecordRegistry`, phiên bản `1`.
 
 ```ts
 import {
-  ETHEREUM_BASE_PATH,
-  DEFAULT_OWNERSHIP_CLAIM_DOMAIN_NAME,
-  OWNERSHIP_CLAIM_TYPES,
+  deriveDemoAddresses,
+  generateDemoMnemonic,
+  signOwnershipClaim,
+  verifyOwnershipClaim,
 } from "@hoso/shared/hd";
-import type { OwnershipClaim, OwnershipClaimDomain } from "@hoso/shared/hd";
+
+const mnemonic = generateDemoMnemonic(12);
+const addresses = deriveDemoAddresses(mnemonic, 3);
 ```
 
-Tên và phiên bản domain là mặc định tạm thời, chờ nhóm thống nhất trong `docs/README.md`. Khi tích hợp demo, tra `chainId` và `verifyingContract` (trường `address`) theo mạng trong `packages/shared/deployments.json`.
-
-Module hiện chỉ xuất kiểu và hằng số. Xem `docs/missing.md` về các hàm chưa triển khai.
+Chỉ dùng dữ liệu giả trong tab demo. Tuyệt đối không nhập seed thật.

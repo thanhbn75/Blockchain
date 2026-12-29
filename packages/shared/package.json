@@ -37,6 +37,11 @@
       "require": "./dist/hd/index.js"
     }
   },
+  "dependencies": {
+    "bitcoinjs-lib": "^6.1.7",
+    "buffer": "^6.0.3",
+    "viem": "^2.31.7"
+  },
   "devDependencies": {
     "typescript": "^5.8.3"
   }
